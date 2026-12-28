@@ -4,18 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#047857">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>صانع ملصقات وتيكيتات أسعار السوبر ماركت</title>
     <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="tailwind.js"></script>
     <!-- Google Fonts: Cairo for modern Arabic typography -->
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <link href="cairo-local.css" rel="stylesheet">
     <!-- JsBarcode for real barcode generation -->
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <script src="jsbarcode.min.js"></script>
     <!-- SheetJS for Excel/CSV import and template download -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="xlsx.full.min.js"></script>
     
     <style>
         body {
@@ -546,36 +549,7 @@
         // Initial render on load
         window.onload = function() {
             renderLabels();
-            setupPWAManifest();
         };
-
-        // PWA setup: dynamically inject Web App Manifest for Android installation
-        let deferredPrompt = null;
-        function setupPWAManifest() {
-            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#047857"/><path d="M54 54h84v84H54z" fill="none"/><text x="96" y="122" font-size="96" text-anchor="middle" fill="#fbbf24">🏷️</text></svg>`;
-            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
-
-            const manifest = {
-                name: 'صانع ملصقات السوبر ماركت',
-                short_name: 'ملصقات الأسعار',
-                description: 'أداة تصميم وطباعة ملصقات وتيكيتات أسعار السوبر ماركت بالباركود',
-                start_url: '.',
-                display: 'standalone',
-                background_color: '#f3f4f6',
-                theme_color: '#047857',
-                icons: [
-                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
-                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
-                ]
-            };
-
-            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-            const manifestUrl = URL.createObjectURL(blob);
-            const link = document.createElement('link');
-            link.rel = 'manifest';
-            link.href = manifestUrl;
-            document.head.appendChild(link);
-        }
 
         // Capture install prompt on Android Chrome
         window.addEventListener('beforeinstallprompt', (e) => {
@@ -598,6 +572,16 @@
             deferredPrompt = null;
             const btn = document.getElementById('installAppBtn');
             if (btn) btn.classList.add('hidden');
+        }
+    </script>
+    <script src="app-bridge.js"></script>
+    <script>
+        // Offline support: register the service worker when served over http(s).
+        // (Skipped when the page is opened as a local file inside the Android app.)
+        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('sw.js').catch(function () {});
+            });
         }
     </script>
 </body>
