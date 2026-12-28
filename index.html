@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#047857">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>صانع ملصقات وتيكيتات أسعار السوبر ماركت</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Cairo for modern Arabic typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <!-- JsBarcode for real barcode generation -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <!-- SheetJS for Excel/CSV import and template download -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Custom print styles so only the labels sheet prints cleanly */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                padding: 0;
+                margin: 0;
+                box-shadow: none !important;
+                background: white !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .label-card {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-emerald-700 text-white shadow-md no-print">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-white text-emerald-700 p-2 rounded-xl shadow">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold">صانع ملصقات وتيكيتات السوبر ماركت</h1>
+                    <p class="text-emerald-100 text-xs sm:text-sm">صمم، عدل، واطبع تيكيتات الأسعار والعروض بالباركود فوراً</p>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button id="installAppBtn" onclick="installPWA()" class="hidden bg-white text-emerald-700 hover:bg-emerald-50 font-bold py-2 px-4 rounded-xl shadow flex items-center gap-2 transition text-sm">
+                    <span>📲</span> تثبيت التطبيق
+                </button>
+                <button onclick="window.print()" class="bg-amber-400 hover:bg-amber-500 text-gray-900 font-bold py-2 px-5 rounded-xl shadow flex items-center gap-2 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                    طباعة الورقة
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto w-full p-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Controls Sidebar -->
+        <aside class="lg:col-span-4 bg-white rounded-2xl shadow-sm p-5 h-fit border border-gray-200 no-print">
+            <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2">
+                <span>⚙️</span> بيانات الملصق الجديد
+            </h2>
+
+            <form id="label-form" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">اسم السوبر ماركت (اختياري)</label>
+                    <input type="text" id="storeName" value="سوبر ماركت البركة" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">اسم المنتج *</label>
+                    <input type="text" id="productName" value="زيت عباد الشمس 1 لتر" required class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">السعر الحالي *</label>
+                        <input type="number" step="0.01" id="currentPrice" value="85.00" required class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">السعر قبل الخصم</label>
+                        <input type="number" step="0.01" id="oldPrice" value="98.50" placeholder="اتركه فارغاً لو مفيش" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">العملة</label>
+                        <input type="text" id="currency" value="ج.م" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-1">الوحدة / الوزن</label>
+                        <input type="text" id="unit" value="للعبوة" placeholder="مثال: للكيلو" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">رقم الباركود</label>
+                    <input type="text" id="barcode" value="6223001234567" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-mono" dir="ltr">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">شكل وتصميم التيكيت</label>
+                    <select id="theme" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+                        <option value="offer">عرض خاص (أحمر وأصفر لافت للنظر)</option>
+                        <option value="classic">كلاسيكي نظيف (أخضر وأبيض)</option>
+                        <option value="minimal">بسيط ومودرن (أسود وأبيض للتوفير في الحبر)</option>
+                        <option value="blue">أزرق تجاري (للألبان والمشروبات)</option>
+                    </select>
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl shadow transition flex justify-center items-center gap-2">
+                        <span>➕</span> إضافة للورقة
+                    </button>
+                    <button type="button" onclick="clearAllLabels()" class="bg-red-50 hover:bg-red-100 text-red-600 font-bold py-2.5 px-4 rounded-xl border border-red-200 transition" title="مسح كل الملصقات">
+                        مسح الكل
+                    </button>
+                </div>
+            </form>
+
+            <div class="mt-6 bg-emerald-50 p-3 rounded-xl border border-emerald-100 text-xs text-emerald-800 space-y-1">
+                <p class="font-bold">💡 نصيحة للطباعة:</p>
+                <p>اضغط على زر <strong>"طباعة الورقة"</strong> بالأعلى، وتأكد من اختيار مقاس الورق A4 وإلغاء خيار Headers and footers من إعدادات الطابعة.</p>
+            </div>
+
+            <!-- Excel Import Section -->
+            <div class="mt-6 pt-4 border-t border-gray-200 space-y-3">
+                <h3 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+                    <span>📊</span> استيراد أصناف كتير من ملف Excel
+                </h3>
+                <p class="text-xs text-gray-500 leading-relaxed">
+                    ارفع ملف إكسيل (.xlsx أو .csv) فيه الأصناف عشان تنزل كلها مرة واحدة في الورقة.
+                </p>
+                <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelImport(event)">
+                <div class="grid grid-cols-1 gap-2">
+                    <button type="button" onclick="document.getElementById('excelFileInput').click()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl shadow transition flex justify-center items-center gap-2 text-sm">
+                        <span>📤</span> رفع ملف Excel
+                    </button>
+                    <button type="button" onclick="downloadExcelTemplate()" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-xl border border-gray-300 transition flex justify-center items-center gap-2 text-xs">
+                        <span>📥</span> تحميل ملف إكسيل تجريبي (قالب)
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Preview / Print Area -->
+        <section class="lg:col-span-8">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3 no-print">
+                <h2 class="text-lg font-bold text-gray-800">📄 معاينة ورقة الملصقات (<span id="label-count">0</span> ملصق)</h2>
+                <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200 shadow-sm">
+                    <label for="density" class="text-xs font-bold text-gray-700 whitespace-nowrap">مقاس التيكيت (في الورقة):</label>
+                    <select id="density" onchange="renderLabels()" class="text-xs font-semibold text-emerald-700 bg-transparent outline-none cursor-pointer">
+                        <option value="3">كبير (3 أعمدة - ~15 في الورقة)</option>
+                        <option value="4">وسط (4 أعمدة - ~28 في الورقة)</option>
+                        <option value="5" selected>صغير مضغوط (5 أعمدة - ~40 في الورقة)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="print-area" class="bg-white rounded-2xl shadow-sm p-4 border border-gray-200 min-h-[500px]">
+                <div id="labels-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                    <!-- Labels will be injected here dynamically -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 left-5 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold transform translate-y-20 opacity-0 transition-all duration-300 no-print z-50">
+        تمت الإضافة بنجاح!
+    </div>
+
+    <script>
+        // Store labels in an array
+        let labels = [
+            {
+                id: Date.now() + 1,
+                storeName: 'سوبر ماركت البركة',
+                productName: 'أرز مصري فاخر 1 كجم',
+                currentPrice: '32.00',
+                oldPrice: '38.00',
+                currency: 'ج.م',
+                unit: 'للكيس',
+                barcode: '6221004567890',
+                theme: 'offer'
+            },
+            {
+                id: Date.now() + 2,
+                storeName: 'سوبر ماركت البركة',
+                productName: 'لبن كامل الدسم 1 لتر',
+                currentPrice: '44.50',
+                oldPrice: '',
+                currency: 'ج.م',
+                unit: 'للعبوة',
+                barcode: '6222009876543',
+                theme: 'blue'
+            },
+            {
+                id: Date.now() + 3,
+                storeName: 'سوبر ماركت البركة',
+                productName: 'شاي أسود ناعم 250 جم',
+                currentPrice: '65.00',
+                oldPrice: '',
+                currency: 'ج.م',
+                unit: 'للعبوة',
+                barcode: '6224001122334',
+                theme: 'classic'
+            }
+        ];
+
+        const grid = document.getElementById('labels-grid');
+        const labelCount = document.getElementById('label-count');
+        const form = document.getElementById('label-form');
+
+        // Show custom toast message
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2500);
+        }
+
+        // Theme styling helper
+        function getThemeClasses(theme) {
+            switch (theme) {
+                case 'offer':
+                    return {
+                        border: 'border-red-600 border-2',
+                        header: 'bg-red-600 text-white',
+                        priceBox: 'bg-yellow-300 text-red-700',
+                        badge: 'عرض خاص 🔥'
+                    };
+                case 'blue':
+                    return {
+                        border: 'border-blue-600 border-2',
+                        header: 'bg-blue-600 text-white',
+                        priceBox: 'bg-blue-50 text-blue-800',
+                        badge: ''
+                    };
+                case 'minimal':
+                    return {
+                        border: 'border-gray-900 border-2',
+                        header: 'bg-gray-100 text-gray-900 border-b border-gray-900',
+                        priceBox: 'bg-white text-black',
+                        badge: ''
+                    };
+                case 'classic':
+                default:
+                    return {
+                        border: 'border-emerald-700 border-2',
+                        header: 'bg-emerald-700 text-white',
+                        priceBox: 'bg-emerald-50 text-emerald-900',
+                        badge: ''
+                    };
+            }
+        }
+
+        // Render all labels to the grid
+        function renderLabels() {
+            grid.innerHTML = '';
+            labelCount.textContent = labels.length;
+
+            // Get selected density / columns count
+            const density = parseInt(document.getElementById('density')?.value || '3', 10);
+            const isCompact = density === 5;
+            const isMedium = density === 4;
+
+            // Update grid classes dynamically for screen and print
+            if (isCompact) {
+                grid.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 print:grid-cols-5 gap-1.5';
+            } else if (isMedium) {
+                grid.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 print:grid-cols-4 gap-2';
+            } else {
+                grid.className = 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 print:grid-cols-3 gap-4';
+            }
+
+            if (labels.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full text-center py-16 text-gray-400">
+                        <p class="text-4xl mb-2">🏷️</p>
+                        <p class="font-semibold">الورقة فارغة حالياً، أضف ملصقات من القائمة الجانبية</p>
+                    </div>
+                `;
+                return;
+            }
+
+            labels.forEach((item) => {
+                const style = getThemeClasses(item.theme);
+                const card = document.createElement('div');
+                card.className = `label-card relative rounded-lg overflow-hidden bg-white shadow-sm flex flex-col justify-between cursor-pointer hover:opacity-90 transition ${style.border}`;
+                card.title = 'اضغط لحذف هذا الملصق';
+                card.onclick = () => removeLabel(item.id);
+
+                // Adjust sizes based on density
+                const headerCls = isCompact ? 'px-1.5 py-0.5 text-[9px]' : (isMedium ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-xs');
+                const titleCls = isCompact ? 'text-[11px] min-h-[1.8rem] px-1 pt-1.5 pb-1' : (isMedium ? 'text-xs min-h-[2rem] px-2 pt-2 pb-1' : 'text-sm sm:text-base min-h-[2.5rem] px-3 pt-3 pb-2');
+                const priceBoxCls = isCompact ? 'mx-1 py-1 px-1' : (isMedium ? 'mx-1.5 py-1.5 px-1.5' : 'mx-2 py-2 px-2');
+                const priceTextCls = isCompact ? 'text-lg' : (isMedium ? 'text-2xl' : 'text-3xl');
+                const currencyCls = isCompact ? 'text-[10px]' : (isMedium ? 'text-xs' : 'text-sm');
+                const oldPriceCls = isCompact ? 'text-[9px]' : (isMedium ? 'text-[11px]' : 'text-xs sm:text-sm');
+                const barcodeHeight = isCompact ? 18 : (isMedium ? 24 : 32);
+                const barcodeFontSize = isCompact ? 8 : (isMedium ? 9 : 11);
+                const barcodeSvgCls = isCompact ? 'h-6' : (isMedium ? 'h-8' : 'h-10');
+
+                const oldPriceHtml = item.oldPrice && parseFloat(item.oldPrice) > parseFloat(item.currentPrice)
+                    ? `<span class="${oldPriceCls} line-through text-gray-500 font-semibold leading-none mb-0.5">${parseFloat(item.oldPrice).toFixed(2)} ${item.currency}</span>`
+                    : '';
+
+                const badgeHtml = style.badge
+                    ? `<span class="bg-yellow-300 text-red-800 ${isCompact ? 'text-[8px] px-1' : 'text-[10px] px-2'} font-bold py-0.5 rounded-full whitespace-nowrap">${isCompact ? 'عرض' : style.badge}</span>`
+                    : '';
+
+                const barcodeId = `barcode-${item.id}`;
+
+                card.innerHTML = `
+                    <!-- Top Header -->
+                    <div class="${style.header} ${headerCls} flex justify-between items-center font-bold gap-1">
+                        <span class="truncate">${item.storeName || 'سوبر ماركت'}</span>
+                        ${badgeHtml}
+                    </div>
+
+                    <!-- Product Name -->
+                    <div class="text-center">
+                        <h3 class="font-bold text-gray-900 leading-tight line-clamp-2 flex items-center justify-center ${titleCls}">
+                            ${item.productName}
+                        </h3>
+                    </div>
+
+                    <!-- Price Box -->
+                    <div class="${style.priceBox} ${priceBoxCls} rounded-md text-center flex flex-col items-center justify-center">
+                        ${oldPriceHtml}
+                        <div class="flex items-baseline justify-center gap-0.5 leading-none">
+                            <span class="${priceTextCls} font-black tracking-tight">${parseFloat(item.currentPrice).toFixed(2)}</span>
+                            <span class="${currencyCls} font-bold">${item.currency}</span>
+                        </div>
+                        ${item.unit ? `<span class="${isCompact ? 'text-[8px]' : 'text-[11px]'} font-semibold opacity-80 mt-0.5">${item.unit}</span>` : ''}
+                    </div>
+
+                    <!-- Barcode -->
+                    <div class="px-1 py-1 flex flex-col items-center justify-center bg-white">
+                        <svg id="${barcodeId}" class="w-full max-w-[160px] ${barcodeSvgCls}"></svg>
+                    </div>
+                `;
+
+                grid.appendChild(card);
+
+                // Generate barcode safely
+                if (item.barcode && typeof JsBarcode !== 'undefined') {
+                    try {
+                        JsBarcode(`#${barcodeId}`, item.barcode.trim(), {
+                            format: "CODE128",
+                            width: isCompact ? 1.1 : 1.5,
+                            height: barcodeHeight,
+                            displayValue: true,
+                            fontSize: barcodeFontSize,
+                            margin: 0
+                        });
+                    } catch (e) {
+                        console.warn('Barcode error:', e);
+                    }
+                }
+            });
+        }
+
+        // Handle adding a new label
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newItem = {
+                id: Date.now(),
+                storeName: document.getElementById('storeName').value.trim(),
+                productName: document.getElementById('productName').value.trim(),
+                currentPrice: document.getElementById('currentPrice').value,
+                oldPrice: document.getElementById('oldPrice').value,
+                currency: document.getElementById('currency').value.trim() || 'ج.م',
+                unit: document.getElementById('unit').value.trim(),
+                barcode: document.getElementById('barcode').value.trim(),
+                theme: document.getElementById('theme').value
+            };
+
+            labels.push(newItem);
+            renderLabels();
+            showToast('تم إضافة الملصق للورقة بنجاح!');
+        });
+
+        // Remove single label
+        function removeLabel(id) {
+            labels = labels.filter(l => l.id !== id);
+            renderLabels();
+            showToast('تم حذف الملصق.');
+        }
+
+        // Clear all labels
+        function clearAllLabels() {
+            if (labels.length === 0) return;
+            labels = [];
+            renderLabels();
+            showToast('تم مسح جميع الملصقات.');
+        }
+
+        // Download sample Excel template for easy bulk entry
+        function downloadExcelTemplate() {
+            if (typeof XLSX === 'undefined') {
+                showToast('جاري تحميل مكتبة الإكسيل، حاول مرة أخرى...');
+                return;
+            }
+            const sampleData = [
+                {
+                    "اسم المنتج": "مكرونة اسباجتي 400 جم",
+                    "السعر": 18.50,
+                    "السعر قبل الخصم": 22.00,
+                    "الوحدة": "للكيس",
+                    "الباركود": "6221001112223",
+                    "التصميم": "offer"
+                },
+                {
+                    "اسم المنتج": "سكر أبيض ناعم 1 كجم",
+                    "السعر": 35.00,
+                    "السعر قبل الخصم": "",
+                    "الوحدة": "للكيس",
+                    "الباركود": "6221004445556",
+                    "التصميم": "classic"
+                },
+                {
+                    "اسم المنتج": "جبنة فيتا 500 جم",
+                    "السعر": 42.00,
+                    "السعر قبل الخصم": "",
+                    "الوحدة": "للعلبة",
+                    "الباركود": "6221007778889",
+                    "التصميم": "blue"
+                }
+            ];
+
+            const worksheet = XLSX.utils.json_to_sheet(sampleData);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "الأصناف");
+            XLSX.writeFile(workbook, "قالب_ملصقات_السوبر_ماركت.xlsx");
+            showToast('تم تحميل الملف التجريبي بنجاح!');
+        }
+
+        // Handle importing Excel/CSV file
+        function handleExcelImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (typeof XLSX === 'undefined') {
+                showToast('مكتبة الإكسيل غير محملة، تأكد من الاتصال بالإنترنت.');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+                    if (rows.length === 0) {
+                        showToast('الملف فارغ!');
+                        return;
+                    }
+
+                    const defaultStore = document.getElementById('storeName').value.trim();
+                    const defaultCurrency = document.getElementById('currency').value.trim() || 'ج.م';
+                    const defaultTheme = document.getElementById('theme').value;
+                    let addedCount = 0;
+
+                    rows.forEach((row, idx) => {
+                        // Support both Arabic and English column headers
+                        const productName = String(row["اسم المنتج"] || row["المنتج"] || row["name"] || row["Name"] || "").trim();
+                        const currentPrice = row["السعر"] || row["السعر الحالي"] || row["price"] || row["Price"];
+
+                        if (!productName || currentPrice === "" || currentPrice === undefined) {
+                            return; // Skip invalid rows
+                        }
+
+                        const oldPrice = row["السعر قبل الخصم"] || row["القديم"] || row["oldPrice"] || "";
+                        const unit = String(row["الوحدة"] || row["unit"] || "").trim();
+                        const barcode = String(row["الباركود"] || row["barcode"] || "").trim();
+                        let theme = String(row["التصميم"] || row["theme"] || defaultTheme).trim().toLowerCase();
+
+                        if (!["offer", "classic", "minimal", "blue"].includes(theme)) {
+                            theme = defaultTheme;
+                        }
+
+                        labels.push({
+                            id: Date.now() + idx + Math.random(),
+                            storeName: defaultStore,
+                            productName: productName,
+                            currentPrice: parseFloat(currentPrice) || 0,
+                            oldPrice: oldPrice !== "" ? (parseFloat(oldPrice) || "") : "",
+                            currency: defaultCurrency,
+                            unit: unit,
+                            barcode: barcode,
+                            theme: theme
+                        });
+                        addedCount++;
+                    });
+
+                    renderLabels();
+                    showToast(`تم استيراد ${addedCount} صنف بنجاح! 🎉`);
+                } catch (err) {
+                    console.error("Excel import error:", err);
+                    showToast('حدث خطأ أثناء قراءة الملف، تأكد من صيغته.');
+                } finally {
+                    // Reset input so the same file can be re-uploaded if needed
+                    event.target.value = "";
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Initial render on load
+        window.onload = function() {
+            renderLabels();
+            setupPWAManifest();
+        };
+
+        // PWA setup: dynamically inject Web App Manifest for Android installation
+        let deferredPrompt = null;
+        function setupPWAManifest() {
+            const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#047857"/><path d="M54 54h84v84H54z" fill="none"/><text x="96" y="122" font-size="96" text-anchor="middle" fill="#fbbf24">🏷️</text></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+            const manifest = {
+                name: 'صانع ملصقات السوبر ماركت',
+                short_name: 'ملصقات الأسعار',
+                description: 'أداة تصميم وطباعة ملصقات وتيكيتات أسعار السوبر ماركت بالباركود',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#f3f4f6',
+                theme_color: '#047857',
+                icons: [
+                    { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+                    { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+                ]
+            };
+
+            const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+            const manifestUrl = URL.createObjectURL(blob);
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = manifestUrl;
+            document.head.appendChild(link);
+        }
+
+        // Capture install prompt on Android Chrome
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.classList.remove('hidden');
+        });
+
+        async function installPWA() {
+            if (!deferredPrompt) {
+                showToast('اضغط على قائمة المتصفح (⋮) ثم اختار "إضافة إلى الشاشة الرئيسية".');
+                return;
+            }
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                showToast('تم تثبيت التطبيق بنجاح! 🎉');
+            }
+            deferredPrompt = null;
+            const btn = document.getElementById('installAppBtn');
+            if (btn) btn.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
