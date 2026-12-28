@@ -1,5 +1,5 @@
 /* Service worker: keeps the label maker working with no internet. */
-const CACHE = 'shelf-labels-v1';
+const CACHE = 'shelf-labels-v2';
 
 const ASSETS = [
   './',
@@ -9,6 +9,7 @@ const ASSETS = [
   'tailwind.js',
   'jsbarcode.min.js',
   'xlsx.full.min.js',
+  'zxing.min.js',
   'cairo-local.css',
   'cairo-0.woff2',
   'cairo-1.woff2',

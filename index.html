@@ -19,6 +19,8 @@
     <script src="jsbarcode.min.js"></script>
     <!-- SheetJS for Excel/CSV import and template download -->
     <script src="xlsx.full.min.js"></script>
+    <!-- ZXing barcode decoder, bundled locally: scanning works with no internet -->
+    <script src="zxing.min.js"></script>
     
     <style>
         body {
@@ -51,6 +53,84 @@
                 page-break-inside: avoid;
             }
         }
+
+        /* ---- credit line: small and quiet, in his green ---- */
+        .credit-line {
+            font-size: .72rem;
+            color: #047857;
+            opacity: .78;
+            letter-spacing: .01em;
+        }
+        .credit-mark {
+            display: inline-block;
+            font-size: .7rem;
+            font-weight: 600;
+            color: #d1fae5;
+            border: 1px solid rgba(209, 250, 229, .45);
+            border-radius: 999px;
+            padding: .16em .65em;
+            white-space: nowrap;
+            line-height: 1.5;
+        }
+
+        /* ---- barcode scanner ---- */
+        #barcode { transition: background-color .25s, border-color .25s; }
+        #barcode.scan-hit { background-color: #dcfce7; border-color: #059669; }
+        .scan-overlay {
+            position: fixed; inset: 0; z-index: 200;
+            background: rgba(6, 17, 14, .92);
+            display: flex; align-items: center; justify-content: center;
+            padding: 16px;
+        }
+        .scan-panel {
+            width: 100%; max-width: 430px; background: #fff;
+            border-radius: 20px; padding: 14px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+        }
+        .scan-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            font-weight: 800; color: #065f46; font-size: 1rem; padding: 2px 4px 10px;
+        }
+        .scan-x {
+            border: 0; background: #f1f5f4; color: #065f46;
+            width: 34px; height: 34px; border-radius: 10px;
+            font-size: 1rem; line-height: 1; font-family: inherit;
+        }
+        .scan-stage {
+            position: relative; background: #000; border-radius: 14px;
+            overflow: hidden; height: 0; padding-bottom: 75%;
+        }
+        .scan-stage video {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            object-fit: cover; display: block;
+        }
+        .scan-frame {
+            position: absolute; inset: 22% 8%;
+            border: 2px solid rgba(52, 211, 153, .9); border-radius: 12px;
+            box-shadow: 0 0 0 2000px rgba(0, 0, 0, .18);
+        }
+        .scan-frame:after {
+            content: ""; position: absolute; left: 8%; right: 8%; top: 50%;
+            height: 2px; background: rgba(52, 211, 153, .85);
+            animation: scanline 2.2s ease-in-out infinite;
+        }
+        @keyframes scanline {
+            0%, 100% { transform: translateY(-42px); }
+            50% { transform: translateY(42px); }
+        }
+        .scan-msg {
+            margin: 10px 2px 0; font-size: .86rem; font-weight: 600;
+            color: #374151; text-align: center; min-height: 2.6em; line-height: 1.5;
+        }
+        .scan-msg.warn { color: #b45309; }
+        .scan-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .scan-btn {
+            flex: 1; border-radius: 12px; padding: 12px 10px;
+            font-family: inherit; font-size: .92rem; font-weight: 800;
+        }
+        .scan-btn.ghost { background: #f1f5f4; color: #065f46; border: 1px solid #d1d5db; }
+        .scan-btn.solid { background: #047857; color: #fff; border: 0; }
+        @media print { .scan-overlay { display: none !important; } }
     </style>
 </head>
 <body class="text-gray-800 min-h-screen flex flex-col">
@@ -65,7 +145,10 @@
                     </svg>
                 </div>
                 <div>
-                    <h1 class="text-xl sm:text-2xl font-bold">صانع ملصقات وتيكيتات السوبر ماركت</h1>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 class="text-xl sm:text-2xl font-bold">صانع ملصقات وتيكيتات السوبر ماركت</h1>
+                        <span class="credit-mark">حازم طه</span>
+                    </div>
                     <p class="text-emerald-100 text-xs sm:text-sm">صمم، عدل، واطبع تيكيتات الأسعار والعروض بالباركود فوراً</p>
                 </div>
             </div>
@@ -127,7 +210,15 @@
 
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">رقم الباركود</label>
-                    <input type="text" id="barcode" value="6223001234567" class="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-mono" dir="ltr">
+                    <div class="flex gap-2">
+                        <input type="text" id="barcode" value="6223001234567" class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-mono" dir="ltr">
+                        <button type="button" id="scanBtn" onclick="openBarcodeScanner()" title="مسح الباركود بالكاميرا" aria-label="مسح الباركود بالكاميرا" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl shadow flex items-center gap-1.5 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8M11 8v8M15 8v8M19 8v8" />
+                            </svg>
+                            <span class="text-sm">مسح</span>
+                        </button>
+                    </div>
                 </div>
 
                 <div>
@@ -198,9 +289,34 @@
 
     </main>
 
+    <!-- Credit line: discreet, in his green -->
+    <footer class="no-print pb-5 pt-1 text-center">
+        <p class="credit-line">تصميم وتنفيذ: حازم طه - 01224932336</p>
+    </footer>
+
     <!-- Notification Toast -->
     <div id="toast" class="fixed bottom-5 left-5 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold transform translate-y-20 opacity-0 transition-all duration-300 no-print z-50">
         تمت الإضافة بنجاح!
+    </div>
+
+    <!-- Camera barcode scanner -->
+    <div id="scanOverlay" class="scan-overlay no-print" hidden>
+        <div class="scan-panel">
+            <div class="scan-head">
+                <span>مسح الباركود بالكاميرا</span>
+                <button type="button" id="scanClose" class="scan-x" aria-label="إغلاق">✕</button>
+            </div>
+            <div class="scan-stage">
+                <video id="scanVideo" playsinline muted autoplay></video>
+                <div class="scan-frame"></div>
+            </div>
+            <p id="scanMsg" class="scan-msg">وجّه الكاميرا ناحية الباركود…</p>
+            <div class="scan-actions">
+                <button type="button" id="scanCancel" class="scan-btn ghost">إلغاء</button>
+                <button type="button" id="scanPhoto" class="scan-btn ghost">صوّر الباركود</button>
+            </div>
+            <input type="file" id="scanFile" accept="image/*" capture="environment" hidden>
+        </div>
     </div>
 
     <script>
@@ -574,11 +690,204 @@
             if (btn) btn.classList.add('hidden');
         }
     </script>
+
+    <script>
+        /* Barcode scanning with the phone camera. The decoder (ZXing) is bundled
+           inside the app, so this works with no internet at all. */
+        (function () {
+            var overlay = null, video = null, msgEl = null, fileInput = null;
+            var stream = null, raf = 0, running = false;
+            var reader = null, canvas = null, cctx = null, hints = null;
+            var lastTry = 0, startedAt = 0, warned = false;
+
+            function el(id) { return document.getElementById(id); }
+
+            function setMsg(text, kind) {
+                if (!msgEl) return;
+                msgEl.textContent = text;
+                msgEl.className = 'scan-msg' + (kind ? ' ' + kind : '');
+            }
+
+            function buildReader() {
+                if (typeof ZXing === 'undefined' || !ZXing.MultiFormatReader) return null;
+                var B = ZXing.BarcodeFormat;
+                hints = new Map();
+                hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,
+                          [B.EAN_13, B.EAN_8, B.UPC_A, B.CODE_128]);
+                hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+                var r = new ZXing.MultiFormatReader();
+                if (r.setHints) r.setHints(hints);
+                return r;
+            }
+
+            function bitmapFrom(source) {
+                var sw = source.videoWidth || source.naturalWidth || source.width;
+                var sh = source.videoHeight || source.naturalHeight || source.height;
+                if (!sw || !sh) return null;
+                var scale = Math.min(1, 900 / sw);
+                var w = Math.max(1, Math.round(sw * scale));
+                var h = Math.max(1, Math.round(sh * scale));
+                if (!canvas) { canvas = document.createElement('canvas'); cctx = canvas.getContext('2d'); }
+                if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+                cctx.drawImage(source, 0, 0, w, h);
+                var px = cctx.getImageData(0, 0, w, h).data;
+                var lum = new Uint8ClampedArray(w * h);
+                for (var i = 0, j = 0; i < lum.length; i++, j += 4) {
+                    lum[i] = (px[j] + (px[j + 1] << 1) + px[j + 2]) >> 2;
+                }
+                return new ZXing.BinaryBitmap(
+                    new ZXing.HybridBinarizer(new ZXing.RGBLuminanceSource(lum, w, h)));
+            }
+
+            function decodeSource(source) {
+                if (!reader) return null;
+                try {
+                    var bmp = bitmapFrom(source);
+                    if (!bmp) return null;
+                    var res = reader.decode(bmp, hints);
+                    var text = res && res.getText ? String(res.getText()) : '';
+                    text = text.replace(/\s+/g, '');
+                    return text ? text : null;
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function found(code) {
+                var field = el('barcode');
+                if (field) {
+                    field.value = code;
+                    field.classList.add('scan-hit');
+                    setTimeout(function () { field.classList.remove('scan-hit'); }, 1400);
+                }
+                try { if (navigator.vibrate) navigator.vibrate(70); } catch (e) {}
+                closeScanner();
+                if (typeof showToast === 'function') showToast('تم قراءة الباركود: ' + code);
+            }
+
+            function tick() {
+                if (!running) return;
+                var now = Date.now();
+                if (now - lastTry >= 180 && video.readyState >= 2 && video.videoWidth) {
+                    lastTry = now;
+                    var code = decodeSource(video);
+                    if (code) { found(code); return; }
+                    if (!warned && now - startedAt > 7000) {
+                        warned = true;
+                        setMsg('مش لاقي باركود، جرّب تاني', 'warn');
+                    }
+                }
+                raf = requestAnimationFrame(tick);
+            }
+
+            function stopStream() {
+                running = false;
+                if (raf) { cancelAnimationFrame(raf); raf = 0; }
+                if (stream) {
+                    try {
+                        var tracks = stream.getTracks ? stream.getTracks() : [];
+                        for (var i = 0; i < tracks.length; i++) tracks[i].stop();
+                    } catch (e) {}
+                    stream = null;
+                }
+                if (video) { try { video.srcObject = null; } catch (e) {} }
+            }
+
+            function openScanner() {
+                overlay = el('scanOverlay'); video = el('scanVideo');
+                msgEl = el('scanMsg'); fileInput = el('scanFile');
+                if (!overlay || !video) return;
+                if (!reader) reader = buildReader();
+                overlay.hidden = false;
+                document.body.style.overflow = 'hidden';
+                warned = false; startedAt = Date.now(); lastTry = 0;
+                if (window.AndroidApp && AndroidApp.setScannerOpen) {
+                    try { AndroidApp.setScannerOpen(true); } catch (e) {}
+                }
+                if (!reader) {
+                    setMsg('قارئ الباركود مش محمّل. اكتب الرقم بإيدك.', 'warn');
+                    return;
+                }
+                setMsg('وجّه الكاميرا ناحية الباركود…');
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    setMsg('الكاميرا مش متاحة هنا. اكتب الرقم بإيدك أو اضغط «صوّر الباركود».', 'warn');
+                    return;
+                }
+                navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+                }).then(function (s) {
+                    stream = s;
+                    video.srcObject = s;
+                    var p = video.play();
+                    if (p && p.catch) p.catch(function () {});
+                    running = true;
+                    raf = requestAnimationFrame(tick);
+                }).catch(function (err) {
+                    var n = (err && err.name) || '';
+                    if (n === 'NotAllowedError' || n === 'SecurityError') {
+                        setMsg('مش مسموح بالكاميرا. تقدر تسمح بيها من إعدادات الموبايل، أو تكتب الرقم بإيدك، أو تصوّر الباركود.', 'warn');
+                    } else if (n === 'NotFoundError' || n === 'OverconstrainedError') {
+                        setMsg('مش لاقي كاميرا على الجهاز. اكتب الرقم بإيدك.', 'warn');
+                    } else {
+                        setMsg('تعذر فتح الكاميرا. جرّب «صوّر الباركود» أو اكتب الرقم بإيدك.', 'warn');
+                    }
+                });
+            }
+
+            function closeScanner() {
+                stopStream();
+                if (overlay) overlay.hidden = true;
+                document.body.style.overflow = '';
+                if (window.AndroidApp && AndroidApp.setScannerOpen) {
+                    try { AndroidApp.setScannerOpen(false); } catch (e) {}
+                }
+            }
+
+            function decodePhoto(file) {
+                if (!file || !reader) return;
+                setMsg('بقرا الصورة…');
+                var url = URL.createObjectURL(file);
+                var img = new Image();
+                img.onload = function () {
+                    var code = decodeSource(img);
+                    URL.revokeObjectURL(url);
+                    if (code) found(code);
+                    else setMsg('مش لاقي باركود، جرّب تاني', 'warn');
+                };
+                img.onerror = function () {
+                    URL.revokeObjectURL(url);
+                    setMsg('مش قادر أقرا الصورة، جرّب تاني', 'warn');
+                };
+                img.src = url;
+            }
+
+            window.openBarcodeScanner = openScanner;
+            window.closeScannerFromNative = closeScanner;
+
+            document.addEventListener('DOMContentLoaded', function () {
+                overlay = el('scanOverlay'); video = el('scanVideo');
+                msgEl = el('scanMsg'); fileInput = el('scanFile');
+                if (el('scanClose')) el('scanClose').addEventListener('click', closeScanner);
+                if (el('scanCancel')) el('scanCancel').addEventListener('click', closeScanner);
+                if (el('scanPhoto')) el('scanPhoto').addEventListener('click', function () {
+                    if (fileInput) { fileInput.value = ''; fileInput.click(); }
+                });
+                if (fileInput) fileInput.addEventListener('change', function () {
+                    decodePhoto(fileInput.files && fileInput.files[0]);
+                });
+                if (overlay) overlay.addEventListener('click', function (ev) {
+                    if (ev.target === overlay) closeScanner();
+                });
+            });
+        })();
+    </script>
     <script src="app-bridge.js"></script>
     <script>
         // Offline support: register the service worker when served over http(s).
-        // (Skipped when the page is opened as a local file inside the Android app.)
-        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        // (Skipped inside the Android app: the assets are already bundled there, and a
+        // cached copy would keep showing an old page after an app update.)
+        if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.AndroidApp) {
             window.addEventListener('load', function () {
                 navigator.serviceWorker.register('sw.js').catch(function () {});
             });
