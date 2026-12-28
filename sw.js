@@ -1,5 +1,5 @@
 /* Service worker: keeps the label maker working with no internet. */
-const CACHE = 'shelf-labels-v2';
+const CACHE = 'shelf-labels-v3';
 
 const ASSETS = [
   './',
